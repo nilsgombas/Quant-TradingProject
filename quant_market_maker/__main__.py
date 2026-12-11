@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .analysis import compare_policies, expected_fill, fill_tail, sample_fills
 from .simulation import Settings, generate_tape, replay
+from .study import run_study
 
 
 def positive_int(text: str) -> int:
@@ -97,6 +98,13 @@ def plot(sample: dict, seed: int, inventory_limit: int, path: Path) -> None:
     plt.close(fig)
 
 
+def study(args: argparse.Namespace) -> None:
+    run_study(
+        args.out, args.seed, args.steps, args.tuning_paths, args.evaluation_paths, args.bootstrap_resamples,
+        plot=args.plot,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Limit order book and market-making experiments")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -107,21 +115,32 @@ def main() -> None:
     queue.add_argument("--trials", type=positive_int, default=20_000)
     queue.set_defaults(run=fills)
 
-    study = commands.add_parser("compare", help="run paired simulations and export sample paths")
-    study.add_argument("--steps", type=positive_int, default=250)
-    study.add_argument("--runs", type=positive_int, default=200)
-    study.add_argument("--inventory-limit", type=positive_int, default=20)
-    study.add_argument("--fee", type=nonnegative_int, default=1, help="fee per filled unit in cents")
-    study.add_argument("--out", type=Path, default=Path("output"))
-    study.add_argument("--plot", action="store_true", help="save a PNG using matplotlib")
-    study.set_defaults(run=compare)
+    comparison = commands.add_parser("compare", help="run the original paired simulations and export sample paths")
+    comparison.add_argument("--steps", type=positive_int, default=250)
+    comparison.add_argument("--runs", type=positive_int, default=200)
+    comparison.add_argument("--inventory-limit", type=positive_int, default=20)
+    comparison.add_argument("--fee", type=nonnegative_int, default=1, help="fee per filled unit in cents")
+    comparison.add_argument("--out", type=Path, default=Path("output"))
+    comparison.add_argument("--plot", action="store_true", help="save a PNG using matplotlib")
+    comparison.set_defaults(run=compare)
 
-    for command in (queue, study):
+    research = commands.add_parser("study", help="tune and evaluate the queue-aware strategy on separate paths")
+    research.add_argument("--steps", type=positive_int, default=250)
+    research.add_argument("--tuning-paths", type=positive_int, default=100, help="paths per regime for tuning")
+    research.add_argument("--evaluation-paths", type=positive_int, default=200, help="held-out paths per regime")
+    research.add_argument("--bootstrap-resamples", type=positive_int, default=2_000)
+    research.add_argument("--out", type=Path, default=Path("output"))
+    research.add_argument("--plot", action="store_true", help="save a PNG using matplotlib")
+    research.set_defaults(run=study)
+
+    for command in (queue, comparison, research):
         command.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.command == "compare" and args.runs < 30:
         parser.error("--runs must be at least 30 for the approximate confidence interval")
-    if args.command == "compare" and args.plot:
+    if args.command == "study" and args.evaluation_paths < 2:
+        parser.error("--evaluation-paths must be at least 2 for the paired bootstrap")
+    if getattr(args, "plot", False):
         try:
             import matplotlib  # noqa: F401
         except ImportError:

@@ -50,6 +50,22 @@ class OrderBook:
         keys = self._prices[side]
         return -side * keys[0] if keys else None
 
+    def queue_depth(
+        self, side: Side, price: int, own_id: str | None = None, *, retain_priority: bool = False
+    ) -> int:
+        """Count units ahead of a quote on its side, across executable prices."""
+        depth = 0
+        for key in self._prices[side]:
+            if key > -side * price:
+                break
+            for order in self._levels[side][-side * key].values():
+                if order.order_id == own_id:
+                    if retain_priority:
+                        return depth
+                else:
+                    depth += order.quantity
+        return depth
+
     def cancel(self, order_id: str) -> bool:
         location = self._locations.pop(order_id, None)
         if location is None:
