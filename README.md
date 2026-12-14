@@ -10,6 +10,7 @@ Use Python 3.10 or later. The matching engine, experiments, and tests use the st
 
 ```sh
 python -m quant_market_maker study
+python -m quant_market_maker ablation
 python -m quant_market_maker fills
 python -m quant_market_maker compare
 python -m unittest discover -s tests -v
@@ -62,7 +63,20 @@ The default `study_replay.json` records the first held-out uptrend path. For the
 | 2 | Reference rises one tick. The policy keeps its sell side empty and replaces the bid at 10000, with no depth ahead. The next order is a buy. | No fill. The short position loses 4¢ on the mark, leaving +4¢. |
 | 4–6 | The bid posted at event 3 stays in the queue as successive buyers arrive. | Inventory remains −4. Another tick of appreciation by event 6 takes marked P&L to 0¢. |
 
-The simulator uses an exogenous reference and deliberately simple external order flow. The policy comparison combines queue information, flexible quote prices, and a quadratic inventory penalty. The intervals describe sampling uncertainty under this synthetic model. Real-market performance and the isolated contribution of each policy component remain open questions.
+The simulator uses an exogenous reference and deliberately simple external order flow. The policy comparison combines queue information, flexible quote prices, and a quadratic inventory penalty. The intervals describe sampling uncertainty under this synthetic model.
+
+### Queue-depth ablation
+
+Run `python -m quant_market_maker ablation` to compare the queue-aware scorer with a control that assumes zero units ahead of every candidate quote. Both policies use the same price candidates, order-flow estimates, and frozen inventory penalty of 0.35. Both execute with the same price-time priority, so control orders still wait behind earlier orders. Each regime uses the same 200 held-out tapes for both policies at both delays.
+
+| Regime | P&L improvement, zero delay (95% interval) | P&L improvement, two-event delay (95% interval) |
+| --- | ---: | ---: |
+| Quiet | +$1.56 [$1.46, $1.66] | +$0.64 [$0.53, $0.74] |
+| Uptrend | +$1.67 [$1.52, $1.82] | +$2.12 [$1.90, $2.34] |
+| Downtrend | +$1.58 [$1.43, $1.73] | +$2.11 [$1.88, $2.32] |
+| Volatile | +$2.26 [$2.02, $2.50] | +$0.61 [$0.31, $0.90] |
+
+The intervals use 2,000 bootstrap resamples of paired terminal P&L differences after liquidation. All eight intervals are above zero in this synthetic experiment. With delayed quotes, the queue-aware policy still lost an average of $1.74 in the uptrend and $1.87 in the downtrend. Across the eight comparisons, it increased the share of accepted quotes that filled by 14.1–31.9 percentage points and increased mean peak absolute inventory by 0.03–1.18 units. The [full summary](docs/ablation_summary.csv) includes both policies’ metrics. The command writes the summary and per-path data to `output/`.
 
 ## 1. Matching orders
 
@@ -130,4 +144,5 @@ The interval uses the standard error of the **within-path** P&L differences, $\b
 | [`market_replay.py`](quant_market_maker/market_replay.py) | Persistent orders, quote latency, event audit, and liquidation accounting |
 | [`quoting.py`](quant_market_maker/quoting.py) | Order-flow estimator, fill distributions, and quote scoring |
 | [`study.py`](quant_market_maker/study.py) | Tuning and evaluation splits, paired bootstrap, and research outputs |
+| [`ablation.py`](quant_market_maker/ablation.py) | Paired comparison of actual queue depth and zero-depth scoring |
 | [`tests/`](tests) | Matching invariants, known-fill accounting, probability, and reproducibility checks |

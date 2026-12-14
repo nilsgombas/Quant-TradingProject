@@ -5,6 +5,7 @@ from random import Random
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from quant_market_maker.ablation import run_ablation
 from quant_market_maker.book import Order, OrderBook, Side
 from quant_market_maker.market_replay import (
     REGIMES, STRATEGIES, ReplaySettings, VenueStep, generate_venue_tape, replay_venue,
@@ -63,10 +64,25 @@ class QueueTests(TestCase):
         flow = OrderFlow()
         chosen = probability_quote(book, flow, Side.SELL, 100, 0, 4, 1, 0, None)
         self.assertEqual(chosen, Quote(102, 4))
+        control = probability_quote(book, flow, Side.SELL, 100, 0, 4, 1, 0, None, use_queue_depth=False)
+        self.assertEqual(control, Quote(104, 4))
         self.assertIsNone(probability_quote(book, flow, Side.SELL, 100, 0, 4, 4, 0, None))
 
 
 class VenueTests(TestCase):
+    def test_zero_depth_scoring_keeps_real_execution_priority(self):
+        tape = (
+            VenueStep(100, None, 1, Side.BUY, 9),
+            VenueStep(100, None, None, Side.BUY, 5),
+        )
+        settings = ReplaySettings(use_queue_depth=False)
+        result = replay_venue(tape, "probability", settings, risk_penalty=0.35, capture_audit=True)
+        first, second = result.audit
+        ask = next(action for action in first.actions if action.action == "post" and action.side == "SELL")
+        self.assertEqual((ask.price, ask.depth_ahead), (104, 13))
+        self.assertEqual(first.fills, ())
+        self.assertEqual([(fill.order_id, fill.signed_quantity) for fill in second.fills], [(ask.order_id, -1)])
+
     def test_kept_quotes_retain_priority_and_replacement_joins_the_end(self):
         tape = (
             VenueStep(100, 1, 1, Side.BUY, 2),
@@ -151,3 +167,46 @@ class StudyTests(TestCase):
             self.assertTrue(all(len(group) == 9 for group in partners.values()))
             sample = json.loads((first / "study_replay.json").read_text(encoding="utf-8"))
             self.assertEqual(set(sample["strategies"]), set(STRATEGIES))
+
+    def test_ablation_outputs_are_repeatable_and_report_paired_differences(self):
+        with TemporaryDirectory() as directory:
+            first = Path(directory) / "first"
+            second = Path(directory) / "second"
+            run_ablation(first, 42, 12, 3, 20)
+            run_ablation(second, 42, 12, 3, 20)
+            for filename in ("ablation_paths.csv", "ablation_summary.csv"):
+                self.assertEqual((first / filename).read_bytes(), (second / filename).read_bytes())
+            with (first / "ablation_paths.csv").open(newline="", encoding="utf-8") as handle:
+                paths = list(csv.DictReader(handle))
+            with (first / "ablation_summary.csv").open(newline="", encoding="utf-8") as handle:
+                summaries = list(csv.DictReader(handle))
+
+        self.assertEqual(len(paths), 4 * 2 * 3 * 2)
+        self.assertEqual({(row["regime"], row["latency_events"]) for row in summaries},
+                         {(regime, latency) for regime in REGIMES for latency in ("0", "2")})
+        self.assertEqual(len(summaries), 8)
+        for summary in summaries:
+            regime, latency = summary["regime"], summary["latency_events"]
+            group = {(int(row["path_seed"]), row["policy"]): row for row in paths
+                     if row["regime"] == regime and row["latency_events"] == latency}
+            seeds = path_seeds(42, regime, held_out=True, paths=3)
+            self.assertEqual(set(group), {(seed, policy) for seed in seeds for policy in ("queue_aware", "zero_depth")})
+            for field, delta in (("terminal_pnl_cents", "pnl_delta_cents"), ("peak_inventory", "peak_inventory_delta")):
+                expected = sum(int(group[seed, "queue_aware"][field]) - int(group[seed, "zero_depth"][field])
+                               for seed in seeds) / len(seeds)
+                self.assertAlmostEqual(float(summary[delta]), expected)
+            for policy in ("queue_aware", "zero_depth"):
+                accepted = sum(int(group[seed, policy]["accepted_quotes"]) for seed in seeds)
+                filled = sum(int(group[seed, policy]["filled_quotes"]) for seed in seeds)
+                self.assertAlmostEqual(float(summary[f"{policy}_fill_rate_pct"]), 100 * filled / accepted)
+
+    def test_ablation_leaves_fill_rate_blank_without_accepted_quotes(self):
+        with TemporaryDirectory() as directory:
+            out = Path(directory)
+            run_ablation(out, 42, 1, 2, 20)
+            with (out / "ablation_summary.csv").open(newline="", encoding="utf-8") as handle:
+                delayed = [row for row in csv.DictReader(handle) if row["latency_events"] == "2"]
+        self.assertEqual(len(delayed), 4)
+        for row in delayed:
+            self.assertEqual((row["queue_aware_fill_rate_pct"], row["zero_depth_fill_rate_pct"],
+                              row["fill_rate_delta_pp"]), ("", "", ""))

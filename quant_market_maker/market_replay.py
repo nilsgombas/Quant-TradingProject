@@ -31,6 +31,7 @@ class ReplaySettings:
     inventory_limit: int = 20
     quote_size: int = 4
     liquidation_slippage: int = 2
+    use_queue_depth: bool = True
 
     def __post_init__(self) -> None:
         for name in ("fee", "latency", "liquidation_slippage"):
@@ -194,6 +195,7 @@ class Replay:
             return probability_quote(
                 self.book, self.flow, side, self.reference, self.inventory, size,
                 self.settings.fee, risk_penalty, self.resting.get(side),
+                use_queue_depth=self.settings.use_queue_depth,
             )
         price = self.reference - shift - side * 2
         opposing = self.book.best_price(Side(-side))

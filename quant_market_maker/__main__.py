@@ -3,6 +3,7 @@ import csv
 from dataclasses import asdict
 from pathlib import Path
 
+from .ablation import run_ablation
 from .analysis import compare_policies, expected_fill, fill_tail, sample_fills
 from .simulation import Settings, generate_tape, replay
 from .study import run_study
@@ -105,6 +106,10 @@ def study(args: argparse.Namespace) -> None:
     )
 
 
+def ablation(args: argparse.Namespace) -> None:
+    run_ablation(args.out, args.seed, args.steps, args.evaluation_paths, args.bootstrap_resamples)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Limit order book and market-making experiments")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -133,12 +138,19 @@ def main() -> None:
     research.add_argument("--plot", action="store_true", help="save a PNG using matplotlib")
     research.set_defaults(run=study)
 
-    for command in (queue, comparison, research):
+    depth_study = commands.add_parser("ablation", help="measure the effect of queue depth on quote selection")
+    depth_study.add_argument("--steps", type=positive_int, default=250)
+    depth_study.add_argument("--evaluation-paths", type=positive_int, default=200, help="held-out paths per regime")
+    depth_study.add_argument("--bootstrap-resamples", type=positive_int, default=2_000)
+    depth_study.add_argument("--out", type=Path, default=Path("output"))
+    depth_study.set_defaults(run=ablation)
+
+    for command in (queue, comparison, research, depth_study):
         command.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if args.command == "compare" and args.runs < 30:
         parser.error("--runs must be at least 30 for the approximate confidence interval")
-    if args.command == "study" and args.evaluation_paths < 2:
+    if args.command in ("study", "ablation") and args.evaluation_paths < 2:
         parser.error("--evaluation-paths must be at least 2 for the paired bootstrap")
     if getattr(args, "plot", False):
         try:

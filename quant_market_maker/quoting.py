@@ -65,6 +65,8 @@ def probability_quote(
     fee: int,
     risk_penalty: float,
     resting: RestingQuote | None,
+    *,
+    use_queue_depth: bool = True,
 ) -> Quote | None:
     best_score = 0.0
     selected = None
@@ -74,7 +76,9 @@ def probability_quote(
         if opposing is not None and side * (price - opposing) >= 0:
             continue
         keep = resting is not None and price == resting.price and resting.remaining <= quantity
-        depth = book.queue_depth(side, price, resting.order_id if resting else None, retain_priority=keep)
+        depth = 0
+        if use_queue_depth:
+            depth = book.queue_depth(side, price, resting.order_id if resting else None, retain_priority=keep)
         size = resting.remaining if keep else quantity
         counts = flow.fill_counts(side, depth, size)
         first = sum(fill * count for fill, count in enumerate(counts))
