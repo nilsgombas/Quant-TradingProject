@@ -2,6 +2,8 @@
 
 A Python limit order book and market-making research lab. Three quoting policies trade on the same synthetic event tapes. The study asks whether estimating fill probability from queue position and recent order flow can improve P&L while controlling inventory, and how that result changes when quotes arrive late.
 
+Follow the [project roadmap](ROADMAP.md) for the historical replay checklist and upcoming milestones.
+
 ![Mean P&L differences and paired 95% intervals against fixed and inventory-skewed quotes across four regimes and three conditions](docs/study_comparison.png)
 
 ## Run it
