@@ -35,7 +35,7 @@ python -m quant_market_maker historical AAPL_2012-06-21_34200000_57600000_messag
 
 The command prints a JSON audit with event counts, adjacent timestamp ties, and the five largest positive gaps in nanoseconds. It pairs rows by position because the order-book CSV has no timestamps, preserves source order for tied timestamps, and reports malformed or unpaired rows. The AAPL sample produced 400,391 paired rows at 10 levels and 16,062 adjacent timestamp ties. [LOBSTER file format](https://php.lobsterdata.com/info/DataStructure.php)
 
-A separate verifier cross-checked the raw AAPL and MSFT inputs against the CLI. The [validation report](docs/historical-validation.md) records the source checksums, matched metrics, and reproduction commands.
+A separate verifier cross-checked the raw AAPL and MSFT inputs against the CLI. The [validation report](docs/historical-validation.md) records the source checksums, matched metrics, and reproduction commands. The [Week 1 charts](docs/historical-validation.md#week-1-charts) compare event mix, timestamp gaps, and how much of each feed the alignment audit verified.
 
 The `message_book_check` section checks whether cancellations, deletions, and visible executions reduced the displayed size by the message quantity on the resting side and price. A check needs a unique occupied level at that price in both snapshots. The report includes skip reasons and the first five discrepancies with row numbers. This checks the quantity change at the affected level and covers only the events and prices visible in both snapshots. [LOBSTER event and snapshot definitions](https://php.lobsterdata.com/info/DataStructure.php)
 

@@ -37,6 +37,40 @@ python scripts/verify_historical.py path/to/MSFT_2012-06-21_34200000_57600000_me
 
 Three MSFT timestamps had 12 fractional digits despite the documented nanosecond resolution. Each was 0.004 ns from a whole nanosecond. The importer and verifier round extra fractional digits to the nearest nanosecond, with exact half-nanosecond ties rounded to even. Rows with the same resulting timestamp keep their source order. [LOBSTER file format](https://php.lobsterdata.com/info/DataStructure.php)
 
+## Week 1 charts
+
+### Event mix
+
+The bars show each message type as a share of its symbol’s feed, so the two samples can be compared despite different row totals.
+
+![Share of submissions, cancellations, deletions, and executions in the AAPL and MSFT feeds](historical-event-mix.png)
+
+### Largest timestamp gaps
+
+Each bar shows the time between two adjacent messages. The clock label gives the exchange time of the first message after the gap. These are gaps in the recorded event stream.
+
+![Five largest timestamp gaps per symbol, annotated with duration and the clock time at the end of each gap](historical-timestamp-gaps.png)
+
+### Message-to-book audit coverage
+
+Verified rows had the expected size reduction at the reported price and side. Eligible rows were skipped when the comparison lacked a prior snapshot, usable message fields, or an occupied price level that could be identified in both snapshots. The separate unexpected count identifies rows whose observed reduction differed from the message.
+
+The audit verified 93,482 AAPL rows and 333,540 MSFT rows, with zero unexpected reductions in either sample. The eligible checks it could not complete account for 26.1% of AAPL messages and 0.3% of MSFT messages.
+
+![Proportion of each feed verified, skipped, or flagged by the message-to-book audit](historical-alignment-coverage.png)
+
+### Regenerate the charts
+
+Install Matplotlib with `python -m pip install matplotlib`. Run from the repository root with the same extracted CSVs used above.
+
+```sh
+python -m scripts.plot_historical_validation \
+  path/to/AAPL_2012-06-21_34200000_57600000_message_10.csv \
+  path/to/AAPL_2012-06-21_34200000_57600000_orderbook_10.csv \
+  path/to/MSFT_2012-06-21_34200000_57600000_message_10.csv \
+  path/to/MSFT_2012-06-21_34200000_57600000_orderbook_10.csv --out docs
+```
+
 ## Input checksums
 
 | CSV | SHA-256 |
