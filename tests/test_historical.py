@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from quant_market_maker.historical import audit_lobster, read_lobster
+from quant_market_maker.historical import audit_lobster, read_lobster, timestamp_ns
 
 
 class HistoricalTests(TestCase):
@@ -32,6 +32,13 @@ class HistoricalTests(TestCase):
         self.assertEqual(first.timestamp_ns, second.timestamp_ns)
         self.assertEqual(second.book, (1000100, 100, -9999999999, 0))
         self.assertEqual((third.event_type, third.price), (7, -1))
+
+    def test_extra_fractional_digits_round_to_nearest_nanosecond(self):
+        self.assertEqual(timestamp_ns("34397.878728270996"), 34_397_878_728_271)
+        self.assertEqual(timestamp_ns("51027.166903456004"), 51_027_166_903_456)
+        self.assertEqual(timestamp_ns("1.000000002500"), 1_000_000_002)
+        self.assertEqual(timestamp_ns("1.000000003500"), 1_000_000_004)
+        self.assertEqual(timestamp_ns("1.9999999996"), 2_000_000_000)
 
     def test_cli_outputs_reproducible_audit(self):
         command = [sys.executable, "-B", "-m", "quant_market_maker", "historical", self.messages, self.book]
@@ -113,7 +120,7 @@ class HistoricalTests(TestCase):
     def test_rejects_malformed_rows_and_backward_timestamps(self):
         for path, row, original_value, bad_value, error in (
             (self.messages, 3, "34201.000000009", "34199", "timestamp precedes"),
-            (self.messages, 3, "34201.000000009", "34201.0000000009", "expected seconds after midnight"),
+            (self.messages, 3, "34201.000000009", "34201.bad", "expected decimal seconds after midnight"),
             (self.book, 2, "-9999999999,0", "-9999999999", "expected 4 order-book fields"),
         ):
             with self.subTest(error=error):

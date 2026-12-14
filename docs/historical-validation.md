@@ -1,0 +1,47 @@
+# Historical sample validation
+
+The independent verifier matched the historical CLI on every checked metric for the full 10-level AAPL and MSFT samples from June 21, 2012. It counts the two CSVs separately, converts timestamp strings with `Decimal`, and sorts the positive gaps by size and then source row. It runs the CLI as a separate process and compares its JSON with those calculations.
+
+## Reproduce
+
+Download and extract the [AAPL and MSFT 10-level archives](https://php.lobsterdata.com/info/DataSamples.php). From the repository root, replace `path/to/` with the directory containing the CSVs. The verifier prints the hashes and metrics as JSON and exits with a nonzero status if the comparison fails.
+
+```sh
+python scripts/verify_historical.py path/to/AAPL_2012-06-21_34200000_57600000_message_10.csv path/to/AAPL_2012-06-21_34200000_57600000_orderbook_10.csv
+python scripts/verify_historical.py path/to/MSFT_2012-06-21_34200000_57600000_message_10.csv path/to/MSFT_2012-06-21_34200000_57600000_orderbook_10.csv
+```
+
+## Results
+
+| Metric | AAPL | MSFT |
+| --- | ---: | ---: |
+| Message rows | 400,391 | 668,765 |
+| Order-book rows | 400,391 | 668,765 |
+| Book levels | 10 | 10 |
+| First timestamp (ns since midnight) | 34,200,004,241,176 | 34,200,013,994,120 |
+| Last timestamp (ns since midnight) | 57,599,913,117,637 | 57,599,907,796,528 |
+| Adjacent timestamp ties | 16,062 | 57,203 |
+| Type 1 — Submission | 191,015 | 329,566 |
+| Type 2 — Partial cancellation | 3,260 | 5,602 |
+| Type 3 — Deletion | 171,126 | 300,183 |
+| Type 4 — Visible execution | 23,658 | 29,798 |
+| Type 5 — Hidden execution | 11,332 | 3,616 |
+
+| Rank | AAPL gap (ns) | AAPL next row | MSFT gap (ns) | MSFT next row |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 8,155,205,382 | 207,463 | 5,798,991,921 | 253,464 |
+| 2 | 7,822,202,335 | 133,341 | 5,261,829,691 | 379,885 |
+| 3 | 6,970,649,900 | 225,356 | 5,191,643,668 | 336,883 |
+| 4 | 6,965,352,122 | 208,032 | 5,051,678,635 | 487,263 |
+| 5 | 6,912,438,511 | 147,084 | 5,048,453,958 | 61,336 |
+
+Three MSFT timestamps had 12 fractional digits despite the documented nanosecond resolution. Each was 0.004 ns from a whole nanosecond. The importer and verifier round extra fractional digits to the nearest nanosecond, with exact half-nanosecond ties rounded to even. Rows with the same resulting timestamp keep their source order. [LOBSTER file format](https://php.lobsterdata.com/info/DataStructure.php)
+
+## Input checksums
+
+| CSV | SHA-256 |
+| --- | --- |
+| `AAPL_2012-06-21_34200000_57600000_message_10.csv` | `6562394b996138d5c4527b1282e77a1a385e844110550c34628fbd73bc5411e5` |
+| `AAPL_2012-06-21_34200000_57600000_orderbook_10.csv` | `ed75450031996e81bdc5fc985f6afe6851c81d7b2b39bccf13c56d845fe6ff5d` |
+| `MSFT_2012-06-21_34200000_57600000_message_10.csv` | `669e5c35b1eab0f7336fa9ed919002e65b08d2aabd96bb4ae88d647184e7a18d` |
+| `MSFT_2012-06-21_34200000_57600000_orderbook_10.csv` | `ec2f53467cf7bfb00b5702381bea7b4a061bb4c1730454df3679b272b3561c0e` |

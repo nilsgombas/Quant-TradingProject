@@ -25,10 +25,16 @@ class HistoricalRow:
 
 
 def timestamp_ns(value: str) -> int:
-    seconds, point, fraction = value.strip().partition(".")
-    if not seconds.isdecimal() or (point and (not fraction.isdecimal() or len(fraction) > 9)):
-        raise ValueError("expected seconds after midnight with up to nine decimal places")
-    return int(seconds) * NANOSECONDS_PER_SECOND + int(fraction.ljust(9, "0"))
+    value = value.strip()
+    seconds, point, fraction = value.partition(".")
+    if not value.isascii() or not seconds.isdecimal() or (point and not fraction.isdecimal()):
+        raise ValueError("expected decimal seconds after midnight")
+    whole_nanoseconds = int(seconds) * NANOSECONDS_PER_SECOND + int(fraction[:9].ljust(9, "0"))
+    # Older samples can include extra fractional digits. Round exactly, with ties to even.
+    remainder = fraction[9:].rstrip("0")
+    if remainder > "5" or (remainder == "5" and whole_nanoseconds % 2):
+        whole_nanoseconds += 1
+    return whole_nanoseconds
 
 
 def csv_rows(path: Path) -> Iterator[list[str]]:
