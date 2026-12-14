@@ -35,6 +35,13 @@ python -m quant_market_maker historical AAPL_2012-06-21_34200000_57600000_messag
 
 The command prints a JSON audit with event counts, adjacent timestamp ties, and the five largest positive gaps in nanoseconds. It pairs rows by position because the order-book CSV has no timestamps, preserves source order for tied timestamps, and reports malformed or unpaired rows. The AAPL sample produced 400,391 paired rows at 10 levels and 16,062 adjacent timestamp ties. [LOBSTER file format](https://php.lobsterdata.com/info/DataStructure.php)
 
+The `message_book_check` section checks whether cancellations, deletions, and visible executions reduced the displayed size by the message quantity on the resting side and price. A check needs a unique occupied level at that price in both snapshots. The report includes skip reasons and the first five discrepancies with row numbers. This checks the quantity change at the affected level and covers only the events and prices visible in both snapshots. [LOBSTER event and snapshot definitions](https://php.lobsterdata.com/info/DataStructure.php)
+
+| AAPL input (400,391 rows each) | Verified | Unexpected | Skipped |
+| --- | ---: | ---: | ---: |
+| Original snapshot order | 93,482 | 0 | 306,909 |
+| Snapshots shifted one row earlier, with the first snapshot moved to the end | 6,103 | 74,802 | 319,486 |
+
 ## Queue-aware quoting
 
 The replay keeps orders in the book until they fill, cancel, or are replaced. Orders that stay at the same price keep their place in line, including after a partial fill. Moving a quote joins the back of its new queue. The tape specifies the reference price, external order refreshes, and the next market order. After the external refresh and any due quote updates, the strategy observes the current book and decides what to submit. The market order arrives afterward. Delayed updates keep their original prices and are checked against the current book and inventory on arrival. A quote that would cross is rejected.

@@ -42,6 +42,65 @@ class HistoricalTests(TestCase):
         self.assertEqual(audit["event_counts"], {"1": 1, "4": 1, "7": 1})
         self.assertEqual([(gap["next_row"], gap["gap_ns"]) for gap in audit["largest_gaps"]], [(3, 1_000_000_002)])
 
+    def test_checks_displayed_reductions_and_reports_why_rows_were_skipped(self):
+        self.messages.write_text(
+            "1,4,10,5,101,-1\n"
+            "2,2,10,10,101,-1\n"
+            "3,4,20,5,99,1\n"
+            "4,3,11,25,101,-1\n"
+            "5,3,20,45,99,1\n"
+            "6,5,0,12,98,1\n"
+            "7,2,23,5,98,0\n",
+            encoding="utf-8",
+        )
+        self.book.write_text(
+            "101,50,99,50\n101,40,99,50\n101,40,99,45\n101,20,99,45\n"
+            "101,20,98,50\n101,20,98,50\n101,20,98,50\n",
+            encoding="utf-8",
+        )
+        check = audit_lobster(self.messages, self.book)["message_book_check"]
+        self.assertEqual((check["verified_rows"], check["unexpected_rows"], check["skipped_rows"]), (2, 1, 4))
+        self.assertEqual(check["skipped_by_reason"], {
+            "event_type_not_checked": 1,
+            "invalid_reduction_fields": 1,
+            "no_previous_snapshot": 1,
+            "price_not_unambiguously_displayed_in_both": 1,
+        })
+        self.assertEqual(check["unexpected_examples"], [{
+            "row": 4, "event_type": 3, "order_id": 11, "price": 101, "direction": -1,
+            "expected_reduction": 25, "observed_reduction": 20,
+        }])
+
+    def test_detects_an_equal_length_pair_with_snapshots_shifted_by_one_row(self):
+        self.messages.write_text(
+            "1,1,1,100,101,-1\n2,2,1,10,101,-1\n3,4,1,20,101,-1\n4,3,2,30,101,-1\n",
+            encoding="utf-8",
+        )
+        snapshots = ["101,100,99,50", "101,90,99,50", "101,70,99,50", "101,40,99,50", "101,35,99,50"]
+        self.book.write_text("\n".join(snapshots[:-1]) + "\n", encoding="utf-8")
+        aligned = audit_lobster(self.messages, self.book)["message_book_check"]
+        self.book.write_text("\n".join(snapshots[1:]) + "\n", encoding="utf-8")
+        shifted = audit_lobster(self.messages, self.book)["message_book_check"]
+        self.assertEqual((aligned["verified_rows"], aligned["unexpected_rows"]), (3, 0))
+        self.assertEqual((shifted["verified_rows"], shifted["unexpected_rows"]), (0, 3))
+        self.assertEqual([example["row"] for example in shifted["unexpected_examples"]], [2, 3, 4])
+
+    def test_checks_deeper_prices_and_skips_ambiguous_duplicate_levels(self):
+        self.messages.write_text(
+            "1,1,8,40,103,-1\n2,2,8,15,103,-1\n3,4,8,5,103,-1\n", encoding="utf-8",
+        )
+        self.book.write_text(
+            "101,50,99,50,103,40,98,60\n"
+            "101,50,99,50,103,25,98,60\n"
+            "103,20,99,50,103,10,98,60\n",
+            encoding="utf-8",
+        )
+        check = audit_lobster(self.messages, self.book)["message_book_check"]
+        self.assertEqual((check["verified_rows"], check["unexpected_rows"]), (1, 0))
+        self.assertEqual(check["skipped_by_reason"], {
+            "event_type_not_checked": 1, "price_not_unambiguously_displayed_in_both": 1,
+        })
+
     def test_reports_first_unpaired_row_in_either_file(self):
         for path in (self.messages, self.book):
             with self.subTest(path=path.name):

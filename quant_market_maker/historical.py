@@ -8,6 +8,7 @@ from typing import Iterator
 
 
 NANOSECONDS_PER_SECOND = 1_000_000_000
+DISPLAYED_REDUCTIONS = (2, 3, 4)
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,9 +78,20 @@ def read_lobster(messages: Path, orderbook: Path) -> Iterator[HistoricalRow]:
         raise ValueError(f"{messages} and {orderbook}, row 1: both files are empty")
 
 
+def displayed_size(book: tuple[int, ...], price: int, direction: int) -> int | None:
+    offset = 0 if direction == -1 else 2
+    sizes = [book[index + 1] for index in range(offset, len(book), 4)
+             if book[index] == price and book[index + 1] > 0]
+    return sizes[0] if len(sizes) == 1 else None
+
+
 def audit_lobster(messages: Path, orderbook: Path) -> dict:
     counts: Counter[int] = Counter()
+    skipped: Counter[str] = Counter()
     gaps: list[tuple[int, int, int]] = []
+    mismatch_examples = []
+    verified = mismatches = 0
+    previous_book = None
     first = last = None
     levels = 0
     ties = 0
@@ -100,6 +112,29 @@ def audit_lobster(messages: Path, orderbook: Path) -> dict:
                     heappushpop(gaps, entry)
         last = event.timestamp_ns
 
+        if event.event_type not in DISPLAYED_REDUCTIONS:
+            skipped["event_type_not_checked"] += 1
+        elif previous_book is None:
+            skipped["no_previous_snapshot"] += 1
+        elif event.direction not in (-1, 1) or event.price <= 0 or event.size <= 0:
+            skipped["invalid_reduction_fields"] += 1
+        else:
+            before = displayed_size(previous_book, event.price, event.direction)
+            after = displayed_size(event.book, event.price, event.direction)
+            if before is None or after is None:
+                skipped["price_not_unambiguously_displayed_in_both"] += 1
+            elif before - after == event.size:
+                verified += 1
+            else:
+                mismatches += 1
+                if len(mismatch_examples) < 5:
+                    mismatch_examples.append({
+                        "row": event.row, "event_type": event.event_type, "order_id": event.order_id,
+                        "price": event.price, "direction": event.direction, "expected_reduction": event.size,
+                        "observed_reduction": before - after,
+                    })
+        previous_book = event.book
+
     return {
         "rows": counts.total(),
         "levels": levels,
@@ -107,6 +142,13 @@ def audit_lobster(messages: Path, orderbook: Path) -> dict:
         "last_timestamp_ns": last,
         "event_counts": dict(sorted(counts.items())),
         "adjacent_timestamp_ties": ties,
+        "message_book_check": {
+            "verified_rows": verified,
+            "unexpected_rows": mismatches,
+            "skipped_rows": skipped.total(),
+            "skipped_by_reason": dict(sorted(skipped.items())),
+            "unexpected_examples": mismatch_examples,
+        },
         "largest_gaps": [
             {"gap_ns": gap, "previous_timestamp_ns": start, "next_timestamp_ns": start + gap, "next_row": -row}
             for gap, row, start in sorted(gaps, reverse=True)
