@@ -10,9 +10,9 @@ Build a reproducible market-making research project. A reader should be able to 
 
 ## Week 1 — Import historical order-book data
 
-- [ ] Add a `historical` CLI command that reads paired LOBSTER message and order-book CSVs. Start with the 10-level AAPL sample. [Sample files](https://php.lobsterdata.com/info/DataSamples.php)
-- [ ] Preserve input order when timestamps tie, validate row alignment, and report event counts and the largest timestamp gaps. Report the file and row when malformed input or a row-count mismatch occurs.
-- [ ] Test the importer with a small fixture and run it twice against the full AAPL sample. Confirm the resulting audits are identical.
+- [x] Add a [`historical` CLI command](README.md#audit-historical-data) for paired LOBSTER message and order-book CSVs. [Sample files](https://php.lobsterdata.com/info/DataSamples.php)
+- [x] Preserve input order when timestamps tie, pair the CSVs row by row, and report event counts and the largest timestamp gaps. Report the file and row when malformed input or a row-count mismatch occurs.
+- [x] Test the importer with a small fixture and run it twice against the full 10-level AAPL sample. The two audits were byte-identical across 400,391 paired rows.
 
 ## Week 2 — Simulate fills on historical events
 

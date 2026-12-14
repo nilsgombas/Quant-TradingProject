@@ -1,10 +1,12 @@
 import argparse
 import csv
+import json
 from dataclasses import asdict
 from pathlib import Path
 
 from .ablation import run_ablation
 from .analysis import compare_policies, expected_fill, fill_tail, sample_fills
+from .historical import audit_lobster
 from .simulation import Settings, generate_tape, replay
 from .study import run_study
 
@@ -145,9 +147,20 @@ def main() -> None:
     depth_study.add_argument("--out", type=Path, default=Path("output"))
     depth_study.set_defaults(run=ablation)
 
+    historical = commands.add_parser("historical", help="audit paired LOBSTER historical CSVs")
+    historical.add_argument("messages", type=Path, help="LOBSTER message CSV")
+    historical.add_argument("orderbook", type=Path, help="matching LOBSTER order-book CSV")
+
     for command in (queue, comparison, research, depth_study):
         command.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
+    if args.command == "historical":
+        try:
+            audit = audit_lobster(args.messages, args.orderbook)
+        except (OSError, ValueError) as error:
+            historical.error(str(error))
+        print(json.dumps(audit, indent=2))
+        return
     if args.command == "compare" and args.runs < 30:
         parser.error("--runs must be at least 30 for the approximate confidence interval")
     if args.command in ("study", "ablation") and args.evaluation_paths < 2:

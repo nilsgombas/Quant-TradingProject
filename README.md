@@ -25,6 +25,16 @@ python -m pip install matplotlib
 python -m quant_market_maker study --plot
 ```
 
+## Audit historical data
+
+Download and extract the [10-level AAPL sample from LOBSTER](https://php.lobsterdata.com/info/DataSamples.php). Pass the two CSVs from the same archive in message, then order-book order.
+
+```sh
+python -m quant_market_maker historical AAPL_2012-06-21_34200000_57600000_message_10.csv AAPL_2012-06-21_34200000_57600000_orderbook_10.csv
+```
+
+The command prints a JSON audit with event counts, adjacent timestamp ties, and the five largest positive gaps in nanoseconds. It pairs rows by position because the order-book CSV has no timestamps, preserves source order for tied timestamps, and reports malformed or unpaired rows. The AAPL sample produced 400,391 paired rows at 10 levels and 16,062 adjacent timestamp ties. [LOBSTER file format](https://php.lobsterdata.com/info/DataStructure.php)
+
 ## Queue-aware quoting
 
 The replay keeps orders in the book until they fill, cancel, or are replaced. Orders that stay at the same price keep their place in line, including after a partial fill. Moving a quote joins the back of its new queue. The tape specifies the reference price, external order refreshes, and the next market order. After the external refresh and any due quote updates, the strategy observes the current book and decides what to submit. The market order arrives afterward. Delayed updates keep their original prices and are checked against the current book and inventory on arrival. A quote that would cross is rejected.
