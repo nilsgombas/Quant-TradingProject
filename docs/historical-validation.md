@@ -45,3 +45,26 @@ Three MSFT timestamps had 12 fractional digits despite the documented nanosecond
 | `AAPL_2012-06-21_34200000_57600000_orderbook_10.csv` | `ed75450031996e81bdc5fc985f6afe6851c81d7b2b39bccf13c56d845fe6ff5d` |
 | `MSFT_2012-06-21_34200000_57600000_message_10.csv` | `669e5c35b1eab0f7336fa9ed919002e65b08d2aabd96bb4ae88d647184e7a18d` |
 | `MSFT_2012-06-21_34200000_57600000_orderbook_10.csv` | `ec2f53467cf7bfb00b5702381bea7b4a061bb4c1730454df3679b272b3561c0e` |
+
+## Performance baseline
+
+Run the profiler twice per symbol from the repository root, using the same files listed above.
+
+```sh
+python -B -m scripts.profile_historical path/to/AAPL_2012-06-21_34200000_57600000_message_10.csv path/to/AAPL_2012-06-21_34200000_57600000_orderbook_10.csv
+python -B -m scripts.profile_historical path/to/MSFT_2012-06-21_34200000_57600000_message_10.csv path/to/MSFT_2012-06-21_34200000_57600000_orderbook_10.csv
+```
+
+Each invocation runs one audit in a fresh Python process. Elapsed time covers the audit, including CSV reads and message-to-book checks. Peak resident memory covers the process lifetime. Windows reports the peak working set. These measurements came from sequential runs on an ARM64 Windows machine with a Snapdragon X X1E80100 and Python 3.14.10. [Windows memory counter definition](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters)
+
+| Symbol | Rows | Run 1 seconds | Run 2 seconds | Run 1 peak bytes | Run 2 peak bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AAPL | 400,391 | 4.7439 | 4.3851 | 37,236,736 | 37,871,616 |
+| MSFT | 668,765 | 7.7077 | 7.0841 | 37,687,296 | 37,875,712 |
+
+Both runs for each symbol produced the same SHA-256 for the audit JSON serialized with sorted keys, compact separators, and UTF-8 encoding.
+
+| Symbol | Audit SHA-256 on both runs |
+| --- | --- |
+| AAPL | `91427a6fddcafa09bae3a4850cea7cb576962c682e06726c4be5c5a60e3bea6c` |
+| MSFT | `c9b7f6d9c9e93da6011a2dc1361a2707d90a80d5959817616fb4c56a63ca6d64` |

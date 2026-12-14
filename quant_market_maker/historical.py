@@ -38,11 +38,12 @@ def timestamp_ns(value: str) -> int:
 
 
 def csv_rows(path: Path) -> Iterator[list[str]]:
-    with path.open(newline="", encoding="utf-8-sig") as handle:
+    # Keep malformed bytes in their fields so numeric validation can report the offending row.
+    with path.open(newline="", encoding="utf-8-sig", errors="surrogateescape") as handle:
         reader = csv.reader(handle, strict=True)
         try:
             yield from reader
-        except (csv.Error, UnicodeError) as error:
+        except csv.Error as error:
             raise ValueError(f"{path}, near line {reader.line_num or 1}: {error}") from error
 
 

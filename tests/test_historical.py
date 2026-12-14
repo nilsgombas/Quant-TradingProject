@@ -1,9 +1,10 @@
+import hashlib
 import json
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest import TestCase
+from unittest import TestCase, skipUnless
 
 from quant_market_maker.historical import audit_lobster, read_lobster, timestamp_ns
 
@@ -32,6 +33,27 @@ class HistoricalTests(TestCase):
         self.assertEqual(first.timestamp_ns, second.timestamp_ns)
         self.assertEqual(second.book, (1000100, 100, -9999999999, 0))
         self.assertEqual((third.event_type, third.price), (7, -1))
+
+    def test_sparse_levels_and_rounded_timestamp_ties_remain_in_source_order(self):
+        self.messages.write_text(
+            "34200.000000001004,1,31,40,103,-1\n34200.000000001,3,31,40,103,-1\n",
+            encoding="utf-8",
+        )
+        self.book.write_text(
+            "103,40,-9999999999,0,9999999999,0,-9999999999,0\n"
+            "9999999999,0,-9999999999,0,9999999999,0,-9999999999,0\n",
+            encoding="utf-8",
+        )
+        first, second = read_lobster(self.messages, self.book)
+        self.assertEqual((first.event_type, second.event_type), (1, 3))
+        self.assertEqual(first.timestamp_ns, second.timestamp_ns)
+        self.assertEqual(len(second.book), 8)
+        self.assertEqual(second.book[1::2], (0, 0, 0, 0))
+        report = audit_lobster(self.messages, self.book)
+        self.assertEqual((report["levels"], report["adjacent_timestamp_ties"]), (2, 1))
+        self.assertEqual(report["message_book_check"]["skipped_by_reason"], {
+            "event_type_not_checked": 1, "price_not_unambiguously_displayed_in_both": 1,
+        })
 
     def test_extra_fractional_digits_round_to_nearest_nanosecond(self):
         self.assertEqual(timestamp_ns("34397.878728270996"), 34_397_878_728_271)
@@ -116,6 +138,35 @@ class HistoricalTests(TestCase):
                 with self.assertRaisesRegex(ValueError, rf"{path.name}, row 2: missing"):
                     audit_lobster(self.messages, self.book)
                 path.write_text(original, encoding="utf-8")
+
+    def test_cli_identifies_corrupted_input_at_the_offending_line(self):
+        command = [sys.executable, "-B", "-m", "quant_market_maker", "historical", self.messages, self.book]
+        cases = (
+            (self.book, b"-9999999999,0", b"-9999999999,-1", "book.csv, row 2: order-book sizes"),
+            (self.book, b"-9999999999,0", b"-9999999999,\xff", "book.csv, row 2: invalid literal"),
+            (self.messages, b",4,2,50,", b',4,2,"50"broken,', "messages.csv, near line 2:"),
+        )
+        for path, original_value, invalid_value, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                original = path.read_bytes()
+                path.write_bytes(original.replace(original_value, invalid_value, 1))
+                try:
+                    result = subprocess.run(command, capture_output=True, text=True)
+                finally:
+                    path.write_bytes(original)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(diagnostic, result.stderr)
+
+    @skipUnless(sys.platform in ("win32", "linux", "darwin"), "peak resident memory platform support")
+    def test_profiler_records_peak_memory_and_hashes_the_audit(self):
+        command = [sys.executable, "-B", "-m", "scripts.profile_historical", self.messages, self.book]
+        profile = json.loads(subprocess.check_output(command))
+        payload = json.dumps(audit_lobster(self.messages, self.book), sort_keys=True, separators=(",", ":"))
+        self.assertEqual(profile["audit_sha256"], hashlib.sha256(payload.encode("utf-8")).hexdigest())
+        self.assertEqual(profile["rows"], 3)
+        self.assertGreaterEqual(profile["elapsed_seconds"], 0)
+        self.assertGreater(profile["peak_resident_bytes"], 0)
 
     def test_rejects_malformed_rows_and_backward_timestamps(self):
         for path, row, original_value, bad_value, error in (
